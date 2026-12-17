@@ -146,6 +146,7 @@ public sealed class SettingsStore : ISettingsStore
             QuickPanelDashboardFit = persisted.QuickPanelDashboardFit,
             QuickPanelShowHaHeader = persisted.QuickPanelShowHaHeader,
             QuickPanelShowHaSidebar = persisted.QuickPanelShowHaSidebar,
+            QuickPanelHaSidebarCollapsed = persisted.QuickPanelHaSidebarCollapsed,
             ShowHaNotifications = persisted.ShowHaNotifications,
             ToastAppName = persisted.ToastAppName,
             ReportSensors = persisted.ReportSensors,
@@ -293,6 +294,7 @@ public sealed class SettingsStore : ISettingsStore
             QuickPanelDashboardFit = settings.QuickPanelDashboardFit,
             QuickPanelShowHaHeader = settings.QuickPanelShowHaHeader,
             QuickPanelShowHaSidebar = settings.QuickPanelShowHaSidebar,
+            QuickPanelHaSidebarCollapsed = settings.QuickPanelHaSidebarCollapsed,
             ShowHaNotifications = settings.ShowHaNotifications,
             ToastAppName = settings.ToastAppName,
             ReportSensors = settings.ReportSensors,
@@ -407,6 +409,7 @@ public sealed class SettingsStore : ISettingsStore
         QuickPanelDashboardFit = s.QuickPanelDashboardFit,
         QuickPanelShowHaHeader = s.QuickPanelShowHaHeader,
         QuickPanelShowHaSidebar = s.QuickPanelShowHaSidebar,
+        QuickPanelHaSidebarCollapsed = s.QuickPanelHaSidebarCollapsed,
         ShowHaNotifications = s.ShowHaNotifications,
         ToastAppName = s.ToastAppName,
         ReportSensors = s.ReportSensors,
@@ -486,6 +489,7 @@ public sealed class SettingsStore : ISettingsStore
         public bool QuickPanelDashboardFit { get; set; }
         public bool QuickPanelShowHaHeader { get; set; }
         public bool QuickPanelShowHaSidebar { get; set; }
+        public bool QuickPanelHaSidebarCollapsed { get; set; }
         public bool ShowHaNotifications { get; set; } = true;
         public string ToastAppName { get; set; } = string.Empty;
         public bool ReportSensors { get; set; }

@@ -96,6 +96,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _quickPanelShowHaSidebar;
 
+    /// <summary>Start HA's sidebar collapsed (icons only) in the panel.</summary>
+    [ObservableProperty]
+    private bool _quickPanelHaSidebarCollapsed;
+
     /// <summary>Choices for which display docks the quick panel (primary + each monitor).</summary>
     public ObservableCollection<MonitorOption> MonitorOptions { get; } = new();
 
@@ -221,6 +225,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         QuickPanelDashboardFit = settings.QuickPanelDashboardFit;
         QuickPanelShowHaHeader = settings.QuickPanelShowHaHeader;
         QuickPanelShowHaSidebar = settings.QuickPanelShowHaSidebar;
+        QuickPanelHaSidebarCollapsed = settings.QuickPanelHaSidebarCollapsed;
         Autostart = _startup.IsEnabled;
         ShowHaNotifications = settings.ShowHaNotifications;
         ReportSensors = settings.ReportSensors;
@@ -576,6 +581,14 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         _settingsStore.Update(s => s.QuickPanelShowHaSidebar = value);
         ApplyHaChromeChange();
+    }
+
+    partial void OnQuickPanelHaSidebarCollapsedChanged(bool value)
+    {
+        if (_loading)
+            return;
+        _settingsStore.Update(s => s.QuickPanelHaSidebarCollapsed = value);
+        ApplyHaChromeChange(); // the seed script is fixed per WebView control too
     }
 
     /// <summary>

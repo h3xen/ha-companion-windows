@@ -72,6 +72,27 @@ public static class HaWebViewScripts
     }
 
     /// <summary>
+    /// Pre-seed HA's sidebar mode so the frontend starts with the sidebar collapsed to icons:
+    /// HA keeps it in <c>localStorage["dockedSidebar"]</c> as a JSON string — <c>"docked"</c>
+    /// (expanded), <c>"auto"</c> (collapsed) or <c>"always_hidden"</c>. Same self-disarming
+    /// guard as <see cref="BuildAuthScript"/>: top frame on the HA origin only. Below HA's
+    /// narrow-layout width the sidebar is a ☰ drawer regardless of this mode.
+    /// </summary>
+    public static string BuildCollapsedSidebarScript(Uri baseUri)
+    {
+        var origin = ComputeOrigin(baseUri);
+        return $$"""
+            (function () {
+              try {
+                if (window.top !== window.self) return;
+                if (window.location.origin !== {{JsonSerializer.Serialize(origin)}}) return;
+                window.localStorage.setItem('dockedSidebar', '"auto"');
+              } catch (e) { }
+            })();
+            """;
+    }
+
+    /// <summary>
     /// Camera stills self-destruct under live resizing: <c>ha-camera-image</c> requests
     /// <c>/api/camera_proxy/&lt;entity&gt;?width=W&amp;height=H</c> with the element box of the
     /// moment, the backend returns an image distorted to EXACTLY that box (verified: 500×500

@@ -157,4 +157,15 @@ public class HaWebViewScriptsTests
         // their DOM for the lifetime of the document.
         Assert.Contains("window.top !== window.self", HaWebViewScripts.HideChromeScript, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Collapsed_sidebar_script_seeds_auto_mode_only_on_the_ha_top_frame()
+    {
+        // HA reads localStorage["dockedSidebar"] as JSON: "auto" is the collapsed icon rail.
+        // Like the auth script it must self-disarm in iframes and on foreign origins.
+        var script = HaWebViewScripts.BuildCollapsedSidebarScript(new Uri("https://HA.Local:8123/lovelace"));
+        Assert.Contains("setItem('dockedSidebar', '\"auto\"')", script, StringComparison.Ordinal);
+        Assert.Contains("window.top !== window.self", script, StringComparison.Ordinal);
+        Assert.Contains("window.location.origin !== \"https://ha.local:8123\"", script, StringComparison.Ordinal);
+    }
 }

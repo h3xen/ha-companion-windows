@@ -27,15 +27,22 @@ public sealed partial class MainWindow : Window
 
     private readonly ShellViewModel _shell;
 
-    /// <summary>Left-click on the tray icon opens the window.</summary>
-    public ICommand OpenCommand { get; }
+    /// <summary>Single left-click on the tray icon toggles the quick panel.</summary>
+    public ICommand QuickPanelCommand { get; }
+
+    /// <summary>Double-click on the tray icon opens the window on the Settings page.</summary>
+    public ICommand SettingsCommand { get; }
 
     public MainWindow()
     {
-        OpenCommand = new RelayCommand(ShowFromTray);
+        QuickPanelCommand = new RelayCommand(() => App.Services.GetRequiredService<IQuickPanelController>().Toggle());
+        SettingsCommand = new RelayCommand(OpenSettings);
         InitializeComponent();
 
-        Tray.LeftClickCommand = OpenCommand;
+        // NoLeftClickDelay stays off: the single click waits out the double-click time, so a
+        // double click opens Settings without also flicking the panel open.
+        Tray.LeftClickCommand = QuickPanelCommand;
+        Tray.DoubleClickCommand = SettingsCommand;
         Tray.ForceCreate(); // ensure the tray icon actually appears (esp. unpackaged)
 
         // Tray icon mirrors the connection: coloured when connected, grey otherwise,
@@ -151,7 +158,8 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ShowFromTray()
+    /// <summary>Bring the (possibly tray-hidden) main window to the front.</summary>
+    public void ShowFromTray()
     {
         AppWindow.Show();
         Activate();

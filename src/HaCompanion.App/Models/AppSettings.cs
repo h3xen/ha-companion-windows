@@ -73,6 +73,9 @@ public sealed class AppSettings
     /// <summary>Show HA's navigation sidebar (all panels, settings) in the quick panel.</summary>
     public bool QuickPanelShowHaSidebar { get; set; }
 
+    /// <summary>Open HA's sidebar collapsed (icons only) whenever the panel loads a dashboard.</summary>
+    public bool QuickPanelHaSidebarCollapsed { get; set; }
+
     /// <summary>Show Home Assistant persistent notifications as native Windows toasts.</summary>
     public bool ShowHaNotifications { get; set; } = true;
 

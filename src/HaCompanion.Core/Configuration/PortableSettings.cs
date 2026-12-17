@@ -32,7 +32,7 @@ public static class PortableSettings
         "ToastAppName", // cosmetic and machine-independent (#9)
         // Panel placement on the chosen display; the load path normalizes unknown values.
         "QuickPanelDock", "QuickPanelHeightPercent", "QuickPanelAlign", "QuickPanelDashboardFit",
-        "QuickPanelShowHaHeader", "QuickPanelShowHaSidebar",
+        "QuickPanelShowHaHeader", "QuickPanelShowHaSidebar", "QuickPanelHaSidebarCollapsed",
     };
 
     /// <summary>
@@ -97,7 +97,7 @@ public static class PortableSettings
             => kind == JsonValueKind.String,
         "AutoHideQuickPanel" or "QuickPanelDragResize" or "QuickPanelSortByCategory"
             or "ShowHaNotifications" or "QuickPanelDashboardFit" or "QuickPanelShowHaHeader"
-            or "QuickPanelShowHaSidebar"
+            or "QuickPanelShowHaSidebar" or "QuickPanelHaSidebarCollapsed"
             => kind is JsonValueKind.True or JsonValueKind.False,
         "QuickPanelWidth" or "IdleSensorThresholdMinutes" or "QuickPanelHeightPercent"
             => kind == JsonValueKind.Number,

@@ -133,13 +133,13 @@ public partial class App : Application
         var autostarted = commandLine.Contains(StartupService.AutostartArg);
         var wantsPanel = commandLine.Contains(JumpListService.QuickPanelArg);
         log.LogInformation("HA Companion {Version} started{Mode}",
-            typeof(App).Assembly.GetName().Version, autostarted ? " (autostart, tray only)" : "");
+            typeof(App).Assembly.GetName().Version, autostarted ? " (autostart)" : "");
 
-        // Launched by the autostart entry: stay silently in the tray (hotkeys/panel active),
-        // don't pop the main window into the user's face at every boot. A jump-list
-        // "quick panel" launch behaves the same — the user asked for the panel, not the window.
-        if (!autostarted && !wantsPanel)
-            MainWindow.Activate();
+        // Every launch stays silently in the tray (hotkeys/panel active): the tray icon is the
+        // entry point — single click opens the quick panel, double click the settings window.
+        // Only an unconfigured first run opens Settings, otherwise a new user would see nothing.
+        if (!settingsStore.Load().HasConnection)
+            MainWindow.OpenSettings();
 
         // Auto-connect if we already have stored settings.
         _ = Services.GetRequiredService<ShellViewModel>().InitializeAsync();
@@ -258,7 +258,7 @@ public partial class App : Application
             else if (launchArguments.Contains(JumpListService.ReconnectArg, StringComparison.OrdinalIgnoreCase))
                 _ = Services.GetRequiredService<ShellViewModel>().InitializeAsync();
             else
-                window.OpenCommand.Execute(null);
+                window.ShowFromTray();
         });
     }
 

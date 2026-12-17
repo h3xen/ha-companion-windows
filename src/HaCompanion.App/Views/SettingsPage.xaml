@@ -109,6 +109,9 @@
                                       IsOn="{x:Bind ViewModel.QuickPanelShowHaHeader, Mode=TwoWay}" />
                         <ToggleSwitch OnContent="{Binding [Common_On], Source={StaticResource Loc}}" OffContent="{Binding [Common_Off], Source={StaticResource Loc}}" Header="{Binding [Set_ShowHaSidebar], Source={StaticResource Loc}}"
                                       IsOn="{x:Bind ViewModel.QuickPanelShowHaSidebar, Mode=TwoWay}" />
+                        <ToggleSwitch OnContent="{Binding [Common_On], Source={StaticResource Loc}}" OffContent="{Binding [Common_Off], Source={StaticResource Loc}}" Header="{Binding [Set_HaSidebarCollapsed], Source={StaticResource Loc}}"
+                                      IsEnabled="{x:Bind ViewModel.QuickPanelShowHaSidebar, Mode=OneWay}"
+                                      IsOn="{x:Bind ViewModel.QuickPanelHaSidebarCollapsed, Mode=TwoWay}" />
                         <TextBlock Text="{Binding [Set_ShowHaSidebarHint], Source={StaticResource Loc}}"
                                    Opacity="0.7" FontSize="12" TextWrapping="Wrap" Margin="0,-8,0,0" />
                         <ComboBox Header="{Binding [Set_Monitor], Source={StaticResource Loc}}"

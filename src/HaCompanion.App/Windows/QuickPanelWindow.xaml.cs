@@ -885,6 +885,11 @@ public sealed partial class QuickPanelWindow : Window
                 hideHeader: !settings.QuickPanelShowHaHeader,
                 hideSidebar: !settings.QuickPanelShowHaSidebar) is { } hideChrome)
             await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(hideChrome);
+        // Collapsed sidebar: seeded per document, so every panel load starts collapsed even
+        // after the user expanded it with HA's own ☰ (the panel profile is InPrivate anyway).
+        if (settings.QuickPanelShowHaSidebar && settings.QuickPanelHaSidebarCollapsed)
+            await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                HaWebViewScripts.BuildCollapsedSidebarScript(baseUri));
         await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
             HaWebViewScripts.CameraStillFixScript);
 
