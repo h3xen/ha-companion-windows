@@ -351,8 +351,9 @@
             </Grid>
         </Grid>
 
-        <!-- Drag handle on the inner (left) edge: drag to change the panel width live.
-             Hidden when disabled in Settings (QuickPanelDragResize). -->
+        <!-- Drag handle on the inner edge (left when docked right, right when docked left):
+             drag to change the panel width live. Hidden when disabled in Settings
+             (QuickPanelDragResize). Placement is set in code (ApplyGripPlacement). -->
         <hc:ResizeGrip x:Name="ResizeGrip" Width="12" Background="Transparent"
                        HorizontalAlignment="Left" VerticalAlignment="Stretch"
                        PointerPressed="ResizeGrip_PointerPressed"
@@ -363,5 +364,19 @@
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     Background="{ThemeResource ControlStrongFillColorDefaultBrush}" />
         </hc:ResizeGrip>
+
+        <!-- Height handle on the free horizontal edge (bottom, or top when the panel is
+             aligned to the bottom): drag to change the panel height live. Short and centred
+             so it does not cover the panel's own controls along that edge. -->
+        <hc:HeightResizeGrip x:Name="HeightGrip" Width="160" Height="10" Background="Transparent"
+                             HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                             PointerPressed="HeightGrip_PointerPressed"
+                             PointerMoved="HeightGrip_PointerMoved"
+                             PointerReleased="HeightGrip_PointerReleased"
+                             PointerCaptureLost="HeightGrip_PointerCaptureLost">
+            <Border Width="48" Height="4" CornerRadius="2" Opacity="0.45"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="{ThemeResource ControlStrongFillColorDefaultBrush}" />
+        </hc:HeightResizeGrip>
     </Grid>
 </Window>

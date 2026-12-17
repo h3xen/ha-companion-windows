@@ -30,6 +30,8 @@ public static class PortableSettings
         "Language", "QuickPanelStartView", "QuickPanelLastView", "QuickPanelDragResize",
         "QuickPanelSortByCategory", "ShowHaNotifications", "IdleSensorThresholdMinutes",
         "ToastAppName", // cosmetic and machine-independent (#9)
+        // Panel placement on the chosen display; the load path normalizes unknown values.
+        "QuickPanelDock", "QuickPanelHeightPercent", "QuickPanelAlign",
     };
 
     /// <summary>
@@ -85,17 +87,17 @@ public static class PortableSettings
     }
 
     private static bool IsIntKey(string key) =>
-        key is "QuickPanelWidth" or "IdleSensorThresholdMinutes";
+        key is "QuickPanelWidth" or "IdleSensorThresholdMinutes" or "QuickPanelHeightPercent";
 
     private static bool KindMatches(string key, JsonValueKind kind) => key switch
     {
         "BaseUrl" or "Hotkey" or "Language" or "QuickPanelStartView" or "QuickPanelLastView"
-            or "ToastAppName"
+            or "ToastAppName" or "QuickPanelDock" or "QuickPanelAlign"
             => kind == JsonValueKind.String,
         "AutoHideQuickPanel" or "QuickPanelDragResize" or "QuickPanelSortByCategory"
             or "ShowHaNotifications"
             => kind is JsonValueKind.True or JsonValueKind.False,
-        "QuickPanelWidth" or "IdleSensorThresholdMinutes"
+        "QuickPanelWidth" or "IdleSensorThresholdMinutes" or "QuickPanelHeightPercent"
             => kind == JsonValueKind.Number,
         _ => true,
     };

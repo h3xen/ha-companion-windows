@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HaCompanion.App.Models;
+using HaCompanion.Core.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace HaCompanion.App.Services;
@@ -129,7 +130,7 @@ public sealed class SettingsStore : ISettingsStore
             IgnoreCertificateErrors = persisted.IgnoreCertificateErrors,
             Hotkey = string.IsNullOrWhiteSpace(persisted.Hotkey) ? "Win+Ctrl+H" : persisted.Hotkey,
             AutoHideQuickPanel = persisted.AutoHideQuickPanel,
-            QuickPanelWidth = persisted.QuickPanelWidth is >= 320 and <= 900 ? persisted.QuickPanelWidth : 400,
+            QuickPanelWidth = QuickPanelLayout.NormalizeWidthDip(persisted.QuickPanelWidth),
             Language = string.IsNullOrWhiteSpace(persisted.Language) ? "en" : persisted.Language,
             // Migrate the legacy bool: true used to mean "open on the first dashboard".
             QuickPanelStartView = !string.IsNullOrEmpty(persisted.QuickPanelStartView)
@@ -139,6 +140,9 @@ public sealed class SettingsStore : ISettingsStore
             QuickPanelDragResize = persisted.QuickPanelDragResize,
             QuickPanelSortByCategory = persisted.QuickPanelSortByCategory,
             QuickPanelMonitor = string.IsNullOrWhiteSpace(persisted.QuickPanelMonitor) ? "primary" : persisted.QuickPanelMonitor,
+            QuickPanelDock = QuickPanelLayout.NormalizeDock(persisted.QuickPanelDock),
+            QuickPanelHeightPercent = QuickPanelLayout.NormalizeHeightPercent(persisted.QuickPanelHeightPercent),
+            QuickPanelAlign = QuickPanelLayout.NormalizeAlign(persisted.QuickPanelAlign),
             ShowHaNotifications = persisted.ShowHaNotifications,
             ToastAppName = persisted.ToastAppName,
             ReportSensors = persisted.ReportSensors,
@@ -280,6 +284,9 @@ public sealed class SettingsStore : ISettingsStore
             QuickPanelDragResize = settings.QuickPanelDragResize,
             QuickPanelSortByCategory = settings.QuickPanelSortByCategory,
             QuickPanelMonitor = settings.QuickPanelMonitor,
+            QuickPanelDock = settings.QuickPanelDock,
+            QuickPanelHeightPercent = settings.QuickPanelHeightPercent,
+            QuickPanelAlign = settings.QuickPanelAlign,
             ShowHaNotifications = settings.ShowHaNotifications,
             ToastAppName = settings.ToastAppName,
             ReportSensors = settings.ReportSensors,
@@ -388,6 +395,9 @@ public sealed class SettingsStore : ISettingsStore
         QuickPanelDragResize = s.QuickPanelDragResize,
         QuickPanelSortByCategory = s.QuickPanelSortByCategory,
         QuickPanelMonitor = s.QuickPanelMonitor,
+        QuickPanelDock = s.QuickPanelDock,
+        QuickPanelHeightPercent = s.QuickPanelHeightPercent,
+        QuickPanelAlign = s.QuickPanelAlign,
         ShowHaNotifications = s.ShowHaNotifications,
         ToastAppName = s.ToastAppName,
         ReportSensors = s.ReportSensors,
@@ -461,6 +471,9 @@ public sealed class SettingsStore : ISettingsStore
         public bool QuickPanelDragResize { get; set; } = true;
         public bool QuickPanelSortByCategory { get; set; }
         public string QuickPanelMonitor { get; set; } = "primary";
+        public string QuickPanelDock { get; set; } = QuickPanelLayout.DockRight;
+        public int QuickPanelHeightPercent { get; set; } = QuickPanelLayout.DefaultHeightPercent;
+        public string QuickPanelAlign { get; set; } = QuickPanelLayout.AlignCenter;
         public bool ShowHaNotifications { get; set; } = true;
         public string ToastAppName { get; set; } = string.Empty;
         public bool ReportSensors { get; set; }

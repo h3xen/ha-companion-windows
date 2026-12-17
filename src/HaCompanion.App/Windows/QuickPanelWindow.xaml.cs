@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using HaCompanion.App.Controls;
 using global::Windows.ApplicationModel.DataTransfer;
 using HaCompanion.App.Services;
+using HaCompanion.Core.Configuration;
 using HaCompanion.Core.Models;
 using HaCompanion.Core.Web;
 using HaCompanion.App.ViewModels;
@@ -22,7 +23,9 @@ namespace HaCompanion.App.Windows;
 
 /// <summary>
 /// The Win+Ctrl+H quick panel: a borderless, always-on-top overlay pinned to the
-/// right edge of the work area. The panel slides in/out as one unit (like the Win11
+/// right edge of the work area by default, or — per QuickPanelDock — the left, top or bottom
+/// edge, positioned along that edge by QuickPanelAlign (geometry: <see cref="QuickPanelLayout"/>).
+/// Width and height can be dragged live and are remembered. The panel slides in/out as one unit (like the Win11
 /// notification centre) by moving the whole window — plain per-tick moves at constant
 /// size, the only slide mechanism that stays butter-smooth with an embedded WebView
 /// (region- and width-based variants both stalled the UI thread; see <see cref="MovePx"/>).
@@ -49,8 +52,6 @@ public sealed partial class QuickPanelWindow : Window
 {
     private const int DefaultPanelWidthDip = 400;
     private const int AnimDurationMs = 200;
-    private const int MinPanelWidthDip = 320; // must match the Settings width slider bounds
-    private const int MaxPanelWidthDip = 900;
 
     private const uint MONITOR_DEFAULTTOPRIMARY = 1;
     private const int MDT_EFFECTIVE_DPI = 0;
@@ -80,11 +81,16 @@ public sealed partial class QuickPanelWindow : Window
     private bool _warming;       // window is shown only off-screen for a warm pass, not open
     private Task _warmChain = Task.CompletedTask;
 
-    // Slide geometry in absolute screen pixels, recomputed from the primary monitor per show.
-    private int _winY, _winW, _winH, _restX, _offX;
-    private int _workLeftPx; // left edge of the chosen monitor's work area (live-drag clamp)
-    private double _scale = 1.0; // primary-monitor DPI scale (physical px per DIP)
-    private int _animFromX, _animToX;
+    // Slide geometry in absolute screen pixels, recomputed from the chosen monitor per show.
+    // (_restX, _restY) = open position flush with the docked edge; (_offX, _offY) = parked
+    // just beyond it. The slide interpolates between the two (one axis differs per edge).
+    private int _winW, _winH, _restX, _restY, _offX, _offY;
+    private WorkArea _work = new(0, 0, 1920, 1080); // chosen monitor's work area (drag clamps)
+    private string _dock = QuickPanelLayout.DockRight;
+    private string _align = QuickPanelLayout.AlignCenter;
+    private int _heightPercent = QuickPanelLayout.DefaultHeightPercent;
+    private double _scale = 1.0; // chosen-monitor DPI scale (physical px per DIP)
+    private int _animFromX, _animFromY, _animToX, _animToY;
     private long _animStartMs;
     private bool _timerBoosted;
     // Lightweight jank telemetry: inter-event gaps on the UI thread reveal where frame
@@ -120,6 +126,11 @@ public sealed partial class QuickPanelWindow : Window
     private int _dragStartWidthPx;
     private int _dragStartWidthDip; // width at press — persist only when the drag changed it
     private int _dragMoveCount;
+
+    // Live drag-to-resize state for the height grip (free top/bottom edge).
+    private bool _heightResizing;
+    private int _dragStartCursorY;
+    private int _dragStartHeightPx;
 
     public QuickPanelWindow(QuickPanelViewModel viewModel)
     {
@@ -187,7 +198,11 @@ public sealed partial class QuickPanelWindow : Window
     /// </summary>
     private void ComputeGeometry()
     {
-        var mon = MonitorCatalog.Resolve(_settingsStore.Load().QuickPanelMonitor);
+        var settings = _settingsStore.Load();
+        _dock = settings.QuickPanelDock;
+        _align = settings.QuickPanelAlign;
+        _heightPercent = settings.QuickPanelHeightPercent;
+        var mon = MonitorCatalog.Resolve(settings.QuickPanelMonitor);
         if (mon == IntPtr.Zero)
             mon = MonitorFromPoint(default, MONITOR_DEFAULTTOPRIMARY);
         var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
@@ -204,11 +219,12 @@ public sealed partial class QuickPanelWindow : Window
 
         _scale = dpi / 96.0;
         _winW = (int)Math.Round(_panelWidthDip * _scale);
-        // The stored width is clamped to absolute DIP bounds, which says nothing about THIS
-        // display: 900 DIP at 150% needs 1350 px, more than a 1366-px screen has. Without this
+        // The stored width is in DIP and may come from a wider display: 1200 DIP at 150% needs
+        // 1800 px, more than a 1366-px screen has. Without this
         // the panel would spill past the left edge onto the neighbouring monitor. Clamp the
-        // CONTENT width too — RootGrid is right-aligned to _panelWidthDip, so a wider content
-        // in a narrower window would clip at the LEFT edge, exactly where the resize grip sits.
+        // CONTENT width too — RootGrid is anchored to the docked edge at _panelWidthDip, so a
+        // wider content in a narrower window would clip at the INNER edge, exactly where the
+        // resize grip sits.
         var workWidth = mi.rcWork.Right - mi.rcWork.Left;
         if (_winW > workWidth)
         {
@@ -218,11 +234,36 @@ public sealed partial class QuickPanelWindow : Window
             // the left edge, right under the resize grip.
             _winW = (int)Math.Round(_panelWidthDip * _scale);
         }
-        _winY = mi.rcWork.Top;
-        _winH = mi.rcWork.Bottom - mi.rcWork.Top;
-        _restX = mi.rcWork.Right - _winW; // flush to the right edge of the chosen display
-        _offX = mi.rcWork.Right;          // just off that right edge
-        _workLeftPx = mi.rcWork.Left;     // for the live-drag clamp
+        _work = new WorkArea(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right, mi.rcWork.Bottom);
+        _winH = QuickPanelLayout.HeightPx(_work.Height, _heightPercent);
+        PlaceAtCurrentSize();
+    }
+
+    /// <summary>
+    /// Re-derives the resting and parked positions for the current <see cref="_winW"/> ×
+    /// <see cref="_winH"/> — after a geometry refresh and on every live-drag step, so the
+    /// docked edge always stays pinned to the monitor edge.
+    /// </summary>
+    private void PlaceAtCurrentSize()
+    {
+        var p = QuickPanelLayout.Place(_work, _winW, _winH, _dock, _align);
+        (_restX, _restY, _offX, _offY) = (p.X, p.Y, p.OffX, p.OffY);
+    }
+
+    /// <summary>
+    /// Puts the drag grips on the panel's free edges (see <see cref="QuickPanelLayout"/>):
+    /// across the docked edge on the inner side, along it on the side facing away from the
+    /// alignment. Mirroring for RTL flips what Left/Right mean, so it is compensated here;
+    /// the drag math itself uses raw screen coordinates and is direction-agnostic.
+    /// </summary>
+    private void ApplyGripPlacement()
+    {
+        var rtl = RootGrid.FlowDirection == FlowDirection.RightToLeft;
+        var gripOnScreenLeft = QuickPanelLayout.WidthGripOnLeft(_dock, _align);
+        ResizeGrip.HorizontalAlignment = gripOnScreenLeft != rtl ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        HeightGrip.VerticalAlignment = QuickPanelLayout.HeightGripOnTop(_dock, _align)
+            ? VerticalAlignment.Top
+            : VerticalAlignment.Bottom;
     }
 
     /// <summary>
@@ -240,9 +281,9 @@ public sealed partial class QuickPanelWindow : Window
         else
         {
             ComputeGeometry();
-            RootGrid.HorizontalAlignment = HorizontalAlignment.Right;
-            RootGrid.Width = _panelWidthDip;
-            MoveWindowPx(_restX, _winY, _winW, _winH);
+            LockContentWidth();
+            ApplyGripPlacement();
+            MoveWindowPx(_restX, _restY, _winW, _winH);
             _isOpen = true;
         }
         _previewTimer.Stop();
@@ -343,7 +384,7 @@ public sealed partial class QuickPanelWindow : Window
                 _panelWidthDip = _settingsStore.Load().QuickPanelWidth;
                 ComputeGeometry();
                 LockContentWidth();
-                MoveWindowPx(VirtualScreenRightPx() + 200, _winY, _winW, _winH);
+                MoveWindowPx(VirtualScreenRightPx() + 200, _restY, _winW, _winH);
                 _warming = true;
                 _windowShown = true;
                 AppWindow.Show(activateWindow: false);
@@ -405,7 +446,7 @@ public sealed partial class QuickPanelWindow : Window
             UpdateEditIcon();
         }
 
-        Log($"target open={open} shown={_windowShown} setup={_inSetup} x={SafePositionX()} rest={_restX} off={_offX}");
+        Log($"target open={open} shown={_windowShown} setup={_inSetup} pos={SafePosition()} rest=({_restX}, {_restY}) off=({_offX}, {_offY}) dock={_dock}");
 
         // Bring the OS window up (once) before the first slide-in. Show()/Activate() pump the
         // message loop, so a queued hotkey can reenter SetTarget here — the guard makes that
@@ -419,10 +460,13 @@ public sealed partial class QuickPanelWindow : Window
             {
                 var settings = _settingsStore.Load();
                 _panelWidthDip = settings.QuickPanelWidth;
-                ResizeGrip.Visibility = settings.QuickPanelDragResize ? Visibility.Visible : Visibility.Collapsed;
+                var gripVisibility = settings.QuickPanelDragResize ? Visibility.Visible : Visibility.Collapsed;
+                ResizeGrip.Visibility = gripVisibility;
+                HeightGrip.Visibility = gripVisibility;
                 ComputeGeometry();
                 LockContentWidth();
-                MovePx(_offX); // park just off the right edge
+                ApplyGripPlacement();
+                MovePx(_offX, _offY); // park just off the docked edge
                 _windowShown = true;
                 AppWindow.Show();
                 VeilFirstActivation();
@@ -454,8 +498,8 @@ public sealed partial class QuickPanelWindow : Window
     /// </summary>
     private void StartOrRetargetSlide()
     {
-        _animToX = _isOpen ? _restX : _offX;
-        _animFromX = SafePositionX();
+        (_animToX, _animToY) = _isOpen ? (_restX, _restY) : (_offX, _offY);
+        (_animFromX, _animFromY) = SafePosition();
         _animStartMs = Environment.TickCount64;
         if (!_animTimer.IsRunning)
             PerfReset();
@@ -473,8 +517,11 @@ public sealed partial class QuickPanelWindow : Window
         var elapsed = Environment.TickCount64 - _animStartMs;
         var t = Math.Clamp(elapsed / (double)AnimDurationMs, 0.0, 1.0);
         var eased = 1.0 - Math.Pow(1.0 - t, 3.0); // ease-out cubic
+        // Both axes are interpolated: rest and off differ in one of them only (per docked
+        // edge), so this is a straight slide; the other axis just stays where it is.
         var x = (int)Math.Round(_animFromX + (_animToX - _animFromX) * eased);
-        MovePx(x);
+        var y = (int)Math.Round(_animFromY + (_animToY - _animFromY) * eased);
+        MovePx(x, y);
         PerfSample();
 
         if (t < 1.0)
@@ -489,13 +536,13 @@ public sealed partial class QuickPanelWindow : Window
             _timerBoosted = false;
         }
 
-        MovePx(_animToX);
+        MovePx(_animToX, _animToY);
         if (!_isOpen)
         {
             _windowShown = false;
             AppWindow.Hide();
         }
-        Log($"settled open={_isOpen} x={_animToX} parked={!_isOpen} perf: ticks={_perfEvents} late={_perfLate} maxGap={_perfMaxGapMs}ms");
+        Log($"settled open={_isOpen} pos=({_animToX}, {_animToY}) parked={!_isOpen} perf: ticks={_perfEvents} late={_perfLate} maxGap={_perfMaxGapMs}ms");
     }
 
     private void ApplyNoBorder()
@@ -523,27 +570,29 @@ public sealed partial class QuickPanelWindow : Window
     /// mid-slide; the all-mode sidebar CSS and the camera-URL normalization keep that
     /// residue harmless — smoothness wins the remaining trade-off (user decision).
     /// </summary>
-    private void MovePx(int x) => MoveWindowPx(x, _winY, _winW, _winH);
+    private void MovePx(int x, int y) => MoveWindowPx(x, y, _winW, _winH);
 
 
     /// <summary>
-    /// Fixes the content root to the full panel width, anchored to the window's RIGHT edge
-    /// (which is pinned to the monitor edge), so intermediate window widths (live
-    /// drag-resize between throttle steps) crop or reveal at the moving left edge while the
-    /// content itself stands perfectly still — anchored left, the whole dashboard visibly
-    /// rode along with every drag step.
+    /// Fixes the content root to the full panel width, anchored to the window edge OPPOSITE
+    /// the width grip (for side docks: the docked edge, pinned to the monitor edge), so
+    /// intermediate window widths (live drag-resize between throttle steps) crop or reveal at
+    /// the moving grip edge while the content itself stands perfectly still — anchored to the
+    /// grip edge, the whole dashboard visibly rode along with every drag step.
     /// </summary>
     private void LockContentWidth()
     {
-        RootGrid.HorizontalAlignment = HorizontalAlignment.Right;
+        RootGrid.HorizontalAlignment = QuickPanelLayout.WidthGripOnLeft(_dock, _align)
+            ? HorizontalAlignment.Right
+            : HorizontalAlignment.Left;
         RootGrid.Width = _panelWidthDip;
     }
 
-    private int SafePositionX()
+    private (int X, int Y) SafePosition()
     {
         if (GetWindowRect(_hwnd, out var r))
-            return r.Left;
-        return _isOpen ? _offX : _restX;
+            return (r.Left, r.Top);
+        return _isOpen ? (_offX, _offY) : (_restX, _restY);
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
@@ -913,13 +962,10 @@ public sealed partial class QuickPanelWindow : Window
     private void ApplyFlowDirection(LocalizationService loc)
     {
         RootGrid.FlowDirection = loc.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        // The width grip must stay on the inner (screen-left) edge. Mirroring flips
-        // what Left/Right mean, so RTL needs Right to land on the same visual edge;
-        // the drag math itself uses raw screen coordinates and is direction-agnostic.
-        ResizeGrip.HorizontalAlignment = loc.IsRightToLeft ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        ApplyGripPlacement(); // keeps the width grip on the inner edge under mirroring
     }
 
-    // ----- live drag-to-resize (left-edge grip) -----
+    // ----- live drag-to-resize (inner-edge grip) -----
 
     private void ResizeGrip_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
@@ -943,19 +989,20 @@ public sealed partial class QuickPanelWindow : Window
         _dragMoveCount++;
         _ = GetCursorPos(out var pt);
         // Screen-space delta keeps the drag stable even though the grabbed edge moves under it.
-        // Dragging the left grip leftwards (negative delta) widens the panel.
-        var widthPx = _dragStartWidthPx - (pt.X - _dragStartCursorX);
-        // Clamp to the monitor too, not only the absolute DIP bounds: on a screen narrower than
-        // MaxPanelWidthDip the panel could otherwise be dragged past the left edge — taking the
-        // grip itself off-screen, with no way to drag back.
-        var maxDipHere = Math.Max(MinPanelWidthDip, (int)Math.Floor((_offX - _workLeftPx) / _scale));
-        var dip = Math.Clamp((int)Math.Round(widthPx / _scale),
-            MinPanelWidthDip, Math.Min(MaxPanelWidthDip, maxDipHere));
+        // Dragging the grip outward widens the panel; the sign (and ×2 for a centred bar)
+        // depends on the docked edge and the alignment.
+        var dx = pt.X - _dragStartCursorX;
+        var widthPx = _dragStartWidthPx + QuickPanelLayout.WidthGrowth(dx, _dock, _align);
+        // The only upper bound is the display itself (a top/bottom bar may span all of it):
+        // dragging past the opposite edge would take the grip itself off-screen, with no way
+        // to drag back.
+        var maxDipHere = Math.Max(QuickPanelLayout.MinWidthDip, (int)Math.Floor(_work.Width / _scale));
+        var dip = Math.Clamp((int)Math.Round(widthPx / _scale), QuickPanelLayout.MinWidthDip, maxDipHere);
         _panelWidthDip = dip;
         _winW = (int)Math.Round(dip * _scale);
-        _restX = _offX - _winW; // the right edge stays docked to the monitor edge
+        PlaceAtCurrentSize();   // the docked edge stays pinned to the monitor edge
         RootGrid.Width = dip;   // native content re-flows per move — instant
-        MoveWindowPx(_restX, _winY, _winW, _winH);
+        MoveWindowPx(_restX, _restY, _winW, _winH);
         PerfSample();
         e.Handled = true;
     }
@@ -983,6 +1030,70 @@ public sealed partial class QuickPanelWindow : Window
         {
             var widthDip = _panelWidthDip;
             _settingsStore.Update(s => s.QuickPanelWidth = widthDip);
+        }
+        e.Handled = true;
+    }
+
+    // ----- live drag-to-resize (height grip on the free top or bottom edge) -----
+
+    private void HeightGrip_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not UIElement grip)
+            return;
+        _ = GetCursorPos(out var pt);
+        _dragStartCursorY = pt.Y;
+        _dragStartHeightPx = _winH;
+        _dragMoveCount = 0;
+        PerfReset();
+        _heightResizing = grip.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void HeightGrip_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_heightResizing)
+            return;
+        _dragMoveCount++;
+        _ = GetCursorPos(out var pt);
+        var dy = pt.Y - _dragStartCursorY;
+        // Dragging the grip outward grows the panel. A side-docked panel centred along its edge
+        // grows at both ends, so the grabbed edge follows the cursor only if the height changes
+        // by twice the cursor travel (QuickPanelLayout.HeightGrowth).
+        var delta = QuickPanelLayout.HeightGrowth(dy, _dock, _align);
+        var minPx = QuickPanelLayout.HeightPx(_work.Height, QuickPanelLayout.MinHeightPercent);
+        _winH = Math.Clamp(_dragStartHeightPx + delta, minPx, Math.Max(minPx, _work.Height));
+        PlaceAtCurrentSize();
+        MoveWindowPx(_restX, _restY, _winW, _winH);
+        PerfSample();
+        e.Handled = true;
+    }
+
+    private void HeightGrip_PointerReleased(object sender, PointerRoutedEventArgs e) => EndHeightResize(sender, e);
+
+    private void HeightGrip_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => EndHeightResize(sender, e);
+
+    private void EndHeightResize(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_heightResizing)
+            return;
+        _heightResizing = false;
+        if (sender is UIElement grip)
+            grip.ReleasePointerCapture(e.Pointer);
+
+        // The height is stored as a percentage of the work area, so it carries over to other
+        // displays/resolutions. Snap the window onto exactly that stored value (≤ 0.5 % off),
+        // so the next open looks identical to what the user let go of.
+        var pct = QuickPanelLayout.HeightPercent(_winH, _work.Height);
+        _winH = QuickPanelLayout.HeightPx(_work.Height, pct);
+        PlaceAtCurrentSize();
+        MoveWindowPx(_restX, _restY, _winW, _winH);
+        Log($"height grip released moves={_dragMoveCount} finalHpx={_winH} pct={pct} perf: moves={_perfEvents} late={_perfLate} maxGap={_perfMaxGapMs}ms");
+
+        // Same rule as the width grip: persist only this field, and only when it changed.
+        if (_dragMoveCount > 0 && pct != _heightPercent)
+        {
+            _heightPercent = pct;
+            _settingsStore.Update(s => s.QuickPanelHeightPercent = pct);
         }
         e.Handled = true;
     }

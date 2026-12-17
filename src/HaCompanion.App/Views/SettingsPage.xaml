@@ -93,7 +93,8 @@
                                   ItemsSource="{x:Bind ViewModel.StartViewOptions}"
                                   SelectedItem="{x:Bind ViewModel.SelectedStartView, Mode=TwoWay}" />
                         <Slider Header="{Binding [Set_Width], Source={StaticResource Loc}}"
-                                Minimum="320" Maximum="900" StepFrequency="20" TickFrequency="0"
+                                Minimum="320" Maximum="{x:Bind ViewModel.QuickPanelWidthMax, Mode=OneWay}"
+                                StepFrequency="20" TickFrequency="0"
                                 HorizontalAlignment="Stretch"
                                 Value="{x:Bind ViewModel.QuickPanelWidth, Mode=TwoWay}" />
                         <ToggleSwitch OnContent="{Binding [Common_On], Source={StaticResource Loc}}" OffContent="{Binding [Common_Off], Source={StaticResource Loc}}" Header="{Binding [Set_AutoHide], Source={StaticResource Loc}}"
@@ -104,6 +105,18 @@
                                   HorizontalAlignment="Stretch" DisplayMemberPath="Label"
                                   ItemsSource="{x:Bind ViewModel.MonitorOptions}"
                                   SelectedItem="{x:Bind ViewModel.SelectedMonitor, Mode=TwoWay}" />
+                        <ComboBox Header="{Binding [Set_Dock], Source={StaticResource Loc}}"
+                                  HorizontalAlignment="Stretch" DisplayMemberPath="Label"
+                                  ItemsSource="{x:Bind ViewModel.DockOptions}"
+                                  SelectedItem="{x:Bind ViewModel.SelectedDock, Mode=TwoWay}" />
+                        <Slider Header="{Binding [Set_Height], Source={StaticResource Loc}}"
+                                Minimum="20" Maximum="100" StepFrequency="5" TickFrequency="0"
+                                HorizontalAlignment="Stretch"
+                                Value="{x:Bind ViewModel.QuickPanelHeight, Mode=TwoWay}" />
+                        <ComboBox Header="{Binding [Set_Align], Source={StaticResource Loc}}"
+                                  HorizontalAlignment="Stretch" DisplayMemberPath="Label"
+                                  ItemsSource="{x:Bind ViewModel.AlignOptions}"
+                                  SelectedItem="{x:Bind ViewModel.SelectedAlign, Mode=TwoWay}" />
                         <ComboBox Header="{Binding [Set_Hotkey], Source={StaticResource Loc}}"
                                   HorizontalAlignment="Stretch"
                                   ItemsSource="{x:Bind ViewModel.HotkeyPresets}"

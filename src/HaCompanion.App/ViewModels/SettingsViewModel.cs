@@ -68,6 +68,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private double _quickPanelWidth = 400;
 
+    /// <summary>
+    /// Upper bound of the width slider: the widest attached display's work area in DIP, so a
+    /// top/bottom bar can span a whole screen. Re-evaluated when displays are re-enumerated.
+    /// </summary>
+    [ObservableProperty]
+    private double _quickPanelWidthMax = 900;
+
     /// <summary>Choices for what the quick panel shows on open (last / favourites / a dashboard).</summary>
     public ObservableCollection<StartViewOption> StartViewOptions { get; } = new();
 
@@ -82,6 +89,25 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private MonitorOption? _selectedMonitor;
+
+    /// <summary>Choices for the docking edge (right / left / top / bottom).</summary>
+    public ObservableCollection<MonitorOption> DockOptions { get; } = new();
+
+    [ObservableProperty]
+    private MonitorOption? _selectedDock;
+
+    /// <summary>Panel height as % of the display's work area.</summary>
+    [ObservableProperty]
+    private double _quickPanelHeight = QuickPanelLayout.DefaultHeightPercent;
+
+    /// <summary>
+    /// Choices for the position along the docked edge (start / centre / end), labelled
+    /// top/centre/bottom for side docks and left/centre/right for top/bottom docks.
+    /// </summary>
+    public ObservableCollection<MonitorOption> AlignOptions { get; } = new();
+
+    [ObservableProperty]
+    private MonitorOption? _selectedAlign;
 
     /// <summary>Start with Windows — backed directly by the registry Run key (not settings.json).</summary>
     [ObservableProperty]
@@ -156,6 +182,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             RefreshHotkeyStatus();
             RebuildStartViewOptions(_settingsStore.Load().QuickPanelStartView);
             RebuildMonitorOptions(_settingsStore.Load().QuickPanelMonitor);
+            RebuildPlacementOptions(_settingsStore.Load());
             _ = LoadStartViewDashboardsAsync();
         };
         _ = LoadStartViewDashboardsAsync();
@@ -177,6 +204,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         Hotkey = string.IsNullOrWhiteSpace(settings.Hotkey) ? "Win+Ctrl+H" : settings.Hotkey;
         AutoHideQuickPanel = settings.AutoHideQuickPanel;
         QuickPanelWidth = settings.QuickPanelWidth;
+        QuickPanelHeight = settings.QuickPanelHeightPercent;
         QuickPanelDragResize = settings.QuickPanelDragResize;
         Autostart = _startup.IsEnabled;
         ShowHaNotifications = settings.ShowHaNotifications;
@@ -192,8 +220,71 @@ public sealed partial class SettingsViewModel : ObservableObject
             HotkeyPresets.Insert(0, Hotkey);
         RebuildStartViewOptions(settings.QuickPanelStartView);
         RebuildMonitorOptions(settings.QuickPanelMonitor);
+        RebuildPlacementOptions(settings);
         _loading = false;
         RefreshHotkeyStatus();
+    }
+
+    /// <summary>(Re)build the localized edge and along-the-edge pickers and select the stored values.</summary>
+    private void RebuildPlacementOptions(AppSettings settings)
+    {
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            DockOptions.Clear();
+            DockOptions.Add(new MonitorOption(QuickPanelLayout.DockRight, _localization["Set_DockRight"]));
+            DockOptions.Add(new MonitorOption(QuickPanelLayout.DockLeft, _localization["Set_DockLeft"]));
+            DockOptions.Add(new MonitorOption(QuickPanelLayout.DockTop, _localization["Set_DockTop"]));
+            DockOptions.Add(new MonitorOption(QuickPanelLayout.DockBottom, _localization["Set_DockBottom"]));
+            SelectedDock = DockOptions.FirstOrDefault(o => o.Value == settings.QuickPanelDock) ?? DockOptions[0];
+            RebuildAlignOptions(settings.QuickPanelDock, settings.QuickPanelAlign);
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
+
+    /// <summary>The along-the-edge labels depend on the edge: top/bottom for a side, left/right for a bar.</summary>
+    private void RebuildAlignOptions(string dock, string align)
+    {
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            var bar = QuickPanelLayout.IsHorizontalBar(dock);
+            AlignOptions.Clear();
+            AlignOptions.Add(new MonitorOption(QuickPanelLayout.AlignStart, _localization[bar ? "Set_AlignLeft" : "Set_AlignTop"]));
+            AlignOptions.Add(new MonitorOption(QuickPanelLayout.AlignCenter, _localization["Set_AlignCenter"]));
+            AlignOptions.Add(new MonitorOption(QuickPanelLayout.AlignEnd, _localization[bar ? "Set_AlignRight" : "Set_AlignBottom"]));
+            SelectedAlign = AlignOptions.FirstOrDefault(o => o.Value == align) ?? AlignOptions[1];
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
+
+    /// <summary>
+    /// Re-read the panel size: dragging the panel's own grips stores width/height behind this
+    /// (cached) page's back, and a stale slider would show — and on the next nudge persist —
+    /// the old value.
+    /// </summary>
+    public void RefreshPanelSize()
+    {
+        var settings = _settingsStore.Load();
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            QuickPanelWidth = settings.QuickPanelWidth;
+            QuickPanelHeight = settings.QuickPanelHeightPercent;
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
     }
 
     /// <summary>
@@ -208,6 +299,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         _loading = true;
         try
         {
+            // Under _loading: lowering the slider's Maximum below the stored width (a wide
+            // display was unplugged) makes the Slider coerce its Value, and the TwoWay binding
+            // would otherwise persist that clamp over the width chosen for the bigger screen.
+            QuickPanelWidthMax = MonitorCatalog.MaxWorkWidthDip(QuickPanelLayout.MinWidthDip + 100);
             MonitorOptions.Clear();
             MonitorOptions.Add(new MonitorOption(MonitorCatalog.PrimaryKey, _localization["Set_MonitorPrimary"]));
             foreach (var m in MonitorCatalog.Enumerate())
@@ -331,6 +426,44 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         _settingsStore.Update(s => s.QuickPanelMonitor = value.Value);
         _quickPanel.PreviewWidth(); // slide the panel in on the newly chosen display
+    }
+
+    partial void OnSelectedDockChanged(MonitorOption? value)
+    {
+        if (_loading || value is null)
+            return;
+        var before = _settingsStore.Load();
+        // A full-height panel docked to the top or bottom would cover the whole screen — the
+        // stored default (100 %) suits a side dock only, so switching to a bar halves it once.
+        var newHeight = QuickPanelLayout.IsHorizontalBar(value.Value)
+                        && !QuickPanelLayout.IsHorizontalBar(before.QuickPanelDock)
+                        && before.QuickPanelHeightPercent > 90
+            ? QuickPanelLayout.HorizontalBarHeightPercent
+            : before.QuickPanelHeightPercent;
+        _settingsStore.Update(s =>
+        {
+            s.QuickPanelDock = value.Value;
+            s.QuickPanelHeightPercent = newHeight;
+        });
+        RebuildAlignOptions(value.Value, before.QuickPanelAlign); // start/end labels change meaning
+        RefreshPanelSize();
+        _quickPanel.PreviewWidth(); // show the panel on its new edge
+    }
+
+    partial void OnQuickPanelHeightChanged(double value)
+    {
+        if (_loading)
+            return;
+        _settingsStore.Update(s => s.QuickPanelHeightPercent = QuickPanelLayout.NormalizeHeightPercent((int)Math.Round(value)));
+        _quickPanel.PreviewWidth();
+    }
+
+    partial void OnSelectedAlignChanged(MonitorOption? value)
+    {
+        if (_loading || value is null)
+            return;
+        _settingsStore.Update(s => s.QuickPanelAlign = value.Value);
+        _quickPanel.PreviewWidth();
     }
 
     partial void OnShowHaNotificationsChanged(bool value)

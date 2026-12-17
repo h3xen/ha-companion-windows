@@ -122,4 +122,19 @@ public class PortableSettingsTests
         Assert.True(PortableSettings.TypesValid(new JsonObject { ["ToastAppName"] = "Home Assistant" }));
         Assert.False(PortableSettings.TypesValid(new JsonObject { ["ToastAppName"] = 42 }));
     }
+
+    [Fact]
+    public void Panel_placement_is_portable_and_type_checked()
+    {
+        Assert.True(PortableSettings.TypesValid(new JsonObject
+        {
+            ["QuickPanelDock"] = "left",
+            ["QuickPanelHeightPercent"] = 70,
+            ["QuickPanelAlign"] = "end",
+        }));
+        Assert.False(PortableSettings.TypesValid(new JsonObject { ["QuickPanelDock"] = 1 }));
+        Assert.False(PortableSettings.TypesValid(new JsonObject { ["QuickPanelAlign"] = true }));
+        Assert.False(PortableSettings.TypesValid(new JsonObject { ["QuickPanelHeightPercent"] = "tall" }));
+        Assert.False(PortableSettings.TypesValid(new JsonObject { ["QuickPanelHeightPercent"] = 70.5 }));
+    }
 }

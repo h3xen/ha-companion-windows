@@ -18,7 +18,7 @@ public sealed class AppSettings
     /// <summary>Hide the quick panel automatically when it loses focus (you click elsewhere).</summary>
     public bool AutoHideQuickPanel { get; set; } = true;
 
-    /// <summary>Quick panel width in device-independent pixels (320–900).</summary>
+    /// <summary>Quick panel width in device-independent pixels (320 up to the display's width).</summary>
     public int QuickPanelWidth { get; set; } = 400;
 
     /// <summary>UI language code (en, de, es, fr, zh, hi).</summary>
@@ -47,6 +47,18 @@ public sealed class AppSettings
     /// (\\.\DISPLAYn). Unknown/vanished displays fall back to the primary at runtime.
     /// </summary>
     public string QuickPanelMonitor { get; set; } = "primary";
+
+    /// <summary>Which edge of the display the quick panel docks to: "right" (default), "left", "top" or "bottom".</summary>
+    public string QuickPanelDock { get; set; } = QuickPanelLayout.DockRight;
+
+    /// <summary>Quick panel height as a percentage of the display's work area (20–100).</summary>
+    public int QuickPanelHeightPercent { get; set; } = QuickPanelLayout.DefaultHeightPercent;
+
+    /// <summary>
+    /// Position along the docked edge when the panel is shorter/narrower than it: "start"
+    /// (top for left/right docks, left for top/bottom docks), "center" (default) or "end".
+    /// </summary>
+    public string QuickPanelAlign { get; set; } = QuickPanelLayout.AlignCenter;
 
     /// <summary>Show Home Assistant persistent notifications as native Windows toasts.</summary>
     public bool ShowHaNotifications { get; set; } = true;

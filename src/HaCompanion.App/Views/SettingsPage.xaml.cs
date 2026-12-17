@@ -32,6 +32,7 @@ public sealed partial class SettingsPage : Page
         {
             ViewModel.RefreshStartViewSelection();
             ViewModel.RefreshMonitorOptions();
+            ViewModel.RefreshPanelSize(); // the panel's drag grips store width/height directly
         };
     }
 
