@@ -90,6 +90,13 @@ public sealed partial class QuickPanelWindow : Window
     private string _align = QuickPanelLayout.AlignCenter;
     private int _heightPercent = QuickPanelLayout.DefaultHeightPercent;
     private double _scale = 1.0; // chosen-monitor DPI scale (physical px per DIP)
+
+    // "Fit the dashboard" mode (QuickPanelDashboardFit): HA lays the page out at the
+    // display's full work-area size and Chromium scales the rendered view to fit the panel.
+    private bool _dashFit;
+    private (int W, int H, double S)? _fitWanted;  // null = no override
+    private (int W, int H, double S)? _fitPushed;  // what the current CoreWebView2 has applied
+    private bool _fitPushing;
     private int _animFromX, _animFromY, _animToX, _animToY;
     private long _animStartMs;
     private bool _timerBoosted;
@@ -138,11 +145,22 @@ public sealed partial class QuickPanelWindow : Window
         _settingsStore = App.Services.GetRequiredService<ISettingsStore>();
         InitializeComponent();
         RootGrid.DataContext = viewModel;
+        // The dashboard's fit-to-panel scale follows the space it gets (panel resize, drag,
+        // header changes). Hooked on the HOST, which survives ResetWebView's control swap.
+        if (PanelWeb.Parent is FrameworkElement webHost)
+            webHost.SizeChanged += (_, _) => ApplyDashboardFit();
 
         var loc = App.Services.GetRequiredService<LocalizationService>();
         ApplyFlowDirection(loc);
         loc.LanguageChanged += (_, _) => ApplyFlowDirection(loc);
         ViewModel.DashboardRequested += OnDashboardRequested;
+        // A dashboard view is the bare WebView, edge to edge; favourites keep their inset.
+        ApplySurfaceInset();
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(QuickPanelViewModel.ShowDashboard))
+                ApplySurfaceInset();
+        };
         // Size changes made on the start page must re-flow this view too (shared tiles).
         ViewModel.Catalog.TileSizeChanged += (_, tile) =>
         {
@@ -202,6 +220,7 @@ public sealed partial class QuickPanelWindow : Window
         _dock = settings.QuickPanelDock;
         _align = settings.QuickPanelAlign;
         _heightPercent = settings.QuickPanelHeightPercent;
+        _dashFit = settings.QuickPanelDashboardFit;
         var mon = MonitorCatalog.Resolve(settings.QuickPanelMonitor);
         if (mon == IntPtr.Zero)
             mon = MonitorFromPoint(default, MONITOR_DEFAULTTOPRIMARY);
@@ -283,6 +302,8 @@ public sealed partial class QuickPanelWindow : Window
             ComputeGeometry();
             LockContentWidth();
             ApplyGripPlacement();
+            ApplyDashboardFit(); // the fit toggle may have changed without a size change
+            ViewModel.ApplyStartView(); // the view is chosen in Settings — follow it live
             MoveWindowPx(_restX, _restY, _winW, _winH);
             _isOpen = true;
         }
@@ -466,6 +487,7 @@ public sealed partial class QuickPanelWindow : Window
                 ComputeGeometry();
                 LockContentWidth();
                 ApplyGripPlacement();
+                ApplyDashboardFit();
                 MovePx(_offX, _offY); // park just off the docked edge
                 _windowShown = true;
                 AppWindow.Show();
@@ -608,6 +630,96 @@ public sealed partial class QuickPanelWindow : Window
 
     // ----- embedded HA dashboard (WebView) -----
 
+    /// <summary>
+    /// Fit mode: sizes the WebView control to the reference (the chosen display's work area,
+    /// in DIP) scaled to fit the space the panel offers, centred — and asks Chromium to lay
+    /// the page out at the reference size and scale its rendered view by the same factor, so
+    /// the scaled page fills the control exactly. The card layout is therefore the full-screen
+    /// one at every panel size; a bigger panel just shows a bigger picture. Off: the control
+    /// stretches and the page reflows at 100 % as before.
+    /// </summary>
+    private void ApplyDashboardFit()
+    {
+        var host = PanelWeb.Parent as FrameworkElement;
+        var refW = _work.Width / _scale;
+        var refH = _work.Height / _scale;
+        var s = _dashFit && host is not null
+            ? QuickPanelLayout.FitScale(host.ActualWidth, host.ActualHeight, refW, refH)
+            : 0;
+
+        if (s <= 0)
+        {
+            PanelWeb.Width = double.NaN;
+            PanelWeb.Height = double.NaN;
+            PanelWeb.HorizontalAlignment = HorizontalAlignment.Stretch;
+            PanelWeb.VerticalAlignment = VerticalAlignment.Stretch;
+            _fitWanted = null;
+        }
+        else
+        {
+            var w = (int)Math.Round(refW);
+            var h = (int)Math.Round(refH);
+            PanelWeb.Width = w * s;
+            PanelWeb.Height = h * s;
+            PanelWeb.HorizontalAlignment = HorizontalAlignment.Center;
+            PanelWeb.VerticalAlignment = VerticalAlignment.Center;
+            _fitWanted = (w, h, Math.Round(s, 4));
+        }
+        _ = PushDashboardFitAsync();
+    }
+
+    /// <summary>
+    /// Sends the wanted metrics override to the current CoreWebView2 (DevTools protocol,
+    /// Emulation.setDeviceMetricsOverride with <c>scale</c>), or clears it. Coalesced: live
+    /// drag-resize fires many size changes, but only one call is in flight and the last
+    /// wanted state always wins. A WebView that is not initialized yet is skipped — init
+    /// calls back in here once it is ready.
+    /// </summary>
+    private async Task PushDashboardFitAsync()
+    {
+        if (_fitPushing)
+            return; // the running loop below re-reads _fitWanted before it finishes
+        _fitPushing = true;
+        try
+        {
+            while (true)
+            {
+                var core = PanelWeb.CoreWebView2;
+                var wanted = _fitWanted;
+                if (core is null || wanted == _fitPushed)
+                    return;
+                if (wanted is { } f)
+                {
+                    var json = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        width = f.W,
+                        height = f.H,
+                        deviceScaleFactor = 0, // keep the real DPI; only lay out at W×H and scale
+                        mobile = false,
+                        scale = f.S,
+                    });
+                    await core.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride", json);
+                }
+                else
+                {
+                    await core.CallDevToolsProtocolMethodAsync("Emulation.clearDeviceMetricsOverride", "{}");
+                }
+                if (core == PanelWeb.CoreWebView2)
+                    _fitPushed = wanted;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Closed/swapped control or a protocol refusal: the dashboard still works, just
+            // unscaled. Logged so a broken fit mode is diagnosable.
+            Log("dashboard fit failed: " + ex.Message);
+        }
+        finally
+        {
+            _fitPushing = false;
+        }
+    }
+
     private async void OnDashboardRequested(object? sender, QuickDashboard dashboard)
     {
         try
@@ -676,6 +788,8 @@ public sealed partial class QuickPanelWindow : Window
         Grid.SetColumn(fresh, Grid.GetColumn(stale));
         host.Children.Insert(index < 0 ? host.Children.Count : index, fresh);
         PanelWeb = fresh;
+        _fitPushed = null;   // the fresh CoreWebView2 has no emulation applied yet
+        ApplyDashboardFit(); // size the fresh control; the override follows once it is initialized
 
         ViewModel.ApplyStartView();
         // ApplyStartView only ASSIGNS the selection; when it is unchanged (token-only change,
@@ -765,10 +879,26 @@ public sealed partial class QuickPanelWindow : Window
 
         await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
             HaWebViewScripts.BuildAuthScript(baseUri, settings.Token));
-        await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-            HaWebViewScripts.HideChromeScript);
+        // HA's own menus are hidden unless the user opted in (Settings → quick panel).
+        // Document-created scripts are fixed per control: toggling rebuilds it (ResetWebView).
+        if (HaWebViewScripts.BuildHideChromeScript(
+                hideHeader: !settings.QuickPanelShowHaHeader,
+                hideSidebar: !settings.QuickPanelShowHaSidebar) is { } hideChrome)
+            await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(hideChrome);
         await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
             HaWebViewScripts.CameraStillFixScript);
+
+        // Fit mode: apply the metrics override to this (new) CoreWebView2, and re-assert it
+        // after each navigation — cheap, and robust should a navigation reset the emulation.
+        _fitPushed = null;
+        ApplyDashboardFit();
+        web.CoreWebView2.NavigationCompleted += (_, _) =>
+        {
+            if (web != PanelWeb)
+                return; // a control swapped out by ResetWebView
+            _fitPushed = null;
+            _ = PushDashboardFitAsync();
+        };
 
         // A dead browser process (crash, AV kill, OOM) leaves this control a husk: every
         // Navigate silently no-ops and the dashboard view is blank for the rest of the
@@ -1280,4 +1410,15 @@ public sealed partial class QuickPanelWindow : Window
 
     [DllImport("winmm.dll", EntryPoint = "timeEndPeriod")]
     private static extern uint TimeEndPeriod(uint uPeriod);
+
+    /// <summary>
+    /// The dashboard view is the bare WebView filling the panel; only the favourite tiles keep
+    /// the inset and the toolbar row spacing.
+    /// </summary>
+    private void ApplySurfaceInset()
+    {
+        var dashboard = ViewModel.ShowDashboard;
+        PanelSurface.Padding = dashboard ? new Thickness(0) : new Thickness(16, 14, 16, 12);
+        PanelSurface.RowSpacing = dashboard ? 0 : 10;
+    }
 }

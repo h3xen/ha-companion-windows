@@ -152,6 +152,20 @@ public class QuickPanelLayoutTests
     }
 
     [Theory]
+    // available area, reference (full-screen dashboard) → scale
+    [InlineData(1920, 540, 1920, 1080, 0.5)]    // top bar: height-limited
+    [InlineData(400, 1040, 1920, 1080, 0.2083)] // side panel: width-limited
+    [InlineData(960, 540, 1920, 1080, 0.5)]     // same aspect: exact fit
+    [InlineData(0, 540, 1920, 1080, 0)]         // not laid out yet
+    [InlineData(960, 540, 0, 1080, 0)]
+    public void Fit_scale_contains_the_whole_reference(double aw, double ah, double rw, double rh, double expected)
+    {
+        var s = QuickPanelLayout.FitScale(aw, ah, rw, rh);
+        Assert.Equal(expected, s, 4);
+        Assert.True(rw * s <= aw + 1e-9 && rh * s <= ah + 1e-9); // never overflows the panel
+    }
+
+    [Theory]
     [InlineData("top", true)]
     [InlineData("bottom", true)]
     [InlineData("left", false)]

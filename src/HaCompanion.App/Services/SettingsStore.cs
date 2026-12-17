@@ -143,6 +143,9 @@ public sealed class SettingsStore : ISettingsStore
             QuickPanelDock = QuickPanelLayout.NormalizeDock(persisted.QuickPanelDock),
             QuickPanelHeightPercent = QuickPanelLayout.NormalizeHeightPercent(persisted.QuickPanelHeightPercent),
             QuickPanelAlign = QuickPanelLayout.NormalizeAlign(persisted.QuickPanelAlign),
+            QuickPanelDashboardFit = persisted.QuickPanelDashboardFit,
+            QuickPanelShowHaHeader = persisted.QuickPanelShowHaHeader,
+            QuickPanelShowHaSidebar = persisted.QuickPanelShowHaSidebar,
             ShowHaNotifications = persisted.ShowHaNotifications,
             ToastAppName = persisted.ToastAppName,
             ReportSensors = persisted.ReportSensors,
@@ -287,6 +290,9 @@ public sealed class SettingsStore : ISettingsStore
             QuickPanelDock = settings.QuickPanelDock,
             QuickPanelHeightPercent = settings.QuickPanelHeightPercent,
             QuickPanelAlign = settings.QuickPanelAlign,
+            QuickPanelDashboardFit = settings.QuickPanelDashboardFit,
+            QuickPanelShowHaHeader = settings.QuickPanelShowHaHeader,
+            QuickPanelShowHaSidebar = settings.QuickPanelShowHaSidebar,
             ShowHaNotifications = settings.ShowHaNotifications,
             ToastAppName = settings.ToastAppName,
             ReportSensors = settings.ReportSensors,
@@ -398,6 +404,9 @@ public sealed class SettingsStore : ISettingsStore
         QuickPanelDock = s.QuickPanelDock,
         QuickPanelHeightPercent = s.QuickPanelHeightPercent,
         QuickPanelAlign = s.QuickPanelAlign,
+        QuickPanelDashboardFit = s.QuickPanelDashboardFit,
+        QuickPanelShowHaHeader = s.QuickPanelShowHaHeader,
+        QuickPanelShowHaSidebar = s.QuickPanelShowHaSidebar,
         ShowHaNotifications = s.ShowHaNotifications,
         ToastAppName = s.ToastAppName,
         ReportSensors = s.ReportSensors,
@@ -474,6 +483,9 @@ public sealed class SettingsStore : ISettingsStore
         public string QuickPanelDock { get; set; } = QuickPanelLayout.DockRight;
         public int QuickPanelHeightPercent { get; set; } = QuickPanelLayout.DefaultHeightPercent;
         public string QuickPanelAlign { get; set; } = QuickPanelLayout.AlignCenter;
+        public bool QuickPanelDashboardFit { get; set; }
+        public bool QuickPanelShowHaHeader { get; set; }
+        public bool QuickPanelShowHaSidebar { get; set; }
         public bool ShowHaNotifications { get; set; } = true;
         public string ToastAppName { get; set; } = string.Empty;
         public bool ReportSensors { get; set; }

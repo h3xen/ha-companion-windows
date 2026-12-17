@@ -126,6 +126,29 @@ public class HaWebViewScriptsTests
         Assert.Contains("hassTokens", script, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true, true, "true", "true")]
+    [InlineData(true, false, "true", "false")]
+    [InlineData(false, true, "false", "true")]
+    public void Hide_chrome_script_hides_only_the_requested_parts(bool header, bool sidebar, string h, string s)
+    {
+        // The quick panel can show HA's dashboard menu and/or navigation sidebar on request;
+        // each flag must reach the script as a JS literal and gate its own injection.
+        var script = HaWebViewScripts.BuildHideChromeScript(header, sidebar)!;
+        Assert.Contains($"const hideHeader = {h};", script, StringComparison.Ordinal);
+        Assert.Contains($"const hideSidebar = {s};", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("__HIDE_", script, StringComparison.Ordinal);
+        Assert.Contains("if (hideSidebar) {", script, StringComparison.Ordinal);
+        Assert.Contains("if (hideHeader) {", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Showing_all_chrome_needs_no_script()
+    {
+        Assert.Null(HaWebViewScripts.BuildHideChromeScript(hideHeader: false, hideSidebar: false));
+        Assert.Equal(HaWebViewScripts.HideChromeScript, HaWebViewScripts.BuildHideChromeScript(true, true));
+    }
+
     [Fact]
     public void Hide_chrome_script_only_runs_in_the_top_frame()
     {

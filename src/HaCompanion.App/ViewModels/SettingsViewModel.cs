@@ -84,6 +84,18 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _quickPanelDragResize = true;
 
+    /// <summary>Show the panel dashboard as a scaled picture of the full-screen dashboard.</summary>
+    [ObservableProperty]
+    private bool _quickPanelDashboardFit;
+
+    /// <summary>Show the HA dashboard's own top menu bar in the panel.</summary>
+    [ObservableProperty]
+    private bool _quickPanelShowHaHeader;
+
+    /// <summary>Show HA's navigation sidebar in the panel.</summary>
+    [ObservableProperty]
+    private bool _quickPanelShowHaSidebar;
+
     /// <summary>Choices for which display docks the quick panel (primary + each monitor).</summary>
     public ObservableCollection<MonitorOption> MonitorOptions { get; } = new();
 
@@ -206,6 +218,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         QuickPanelWidth = settings.QuickPanelWidth;
         QuickPanelHeight = settings.QuickPanelHeightPercent;
         QuickPanelDragResize = settings.QuickPanelDragResize;
+        QuickPanelDashboardFit = settings.QuickPanelDashboardFit;
+        QuickPanelShowHaHeader = settings.QuickPanelShowHaHeader;
+        QuickPanelShowHaSidebar = settings.QuickPanelShowHaSidebar;
         Autostart = _startup.IsEnabled;
         ShowHaNotifications = settings.ShowHaNotifications;
         ReportSensors = settings.ReportSensors;
@@ -333,12 +348,18 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// </summary>
     private void RebuildStartViewOptions(string currentValue, IReadOnlyList<Core.Models.HaDashboardInfo>? dashboards = null)
     {
+        // The panel no longer has its own picker, so "remember last view" has nothing left to
+        // remember: a legacy "last" shows the view it last resolved to (stored on the next pick).
+        if (currentValue == "last")
+            currentValue = _settingsStore.Load().QuickPanelLastView;
+        if (string.IsNullOrEmpty(currentValue) || currentValue == "firstdash")
+            currentValue = "favorites";
+
         var wasLoading = _loading;
         _loading = true;
         try
         {
             StartViewOptions.Clear();
-            StartViewOptions.Add(new StartViewOption("last", _localization["Set_StartLast"]));
             StartViewOptions.Add(new StartViewOption("favorites", _localization["Fav_Title"]));
             if (dashboards is not null)
             {
@@ -416,8 +437,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnSelectedStartViewChanged(StartViewOption? value)
     {
-        if (!_loading && value is not null)
-            _settingsStore.Update(s => s.QuickPanelStartView = value.Value);
+        if (_loading || value is null)
+            return;
+        _settingsStore.Update(s => s.QuickPanelStartView = value.Value);
+        _quickPanel.PreviewWidth(); // the panel has no picker of its own — show the choice at once
     }
 
     partial void OnSelectedMonitorChanged(MonitorOption? value)
@@ -529,6 +552,40 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (!_loading)
             _settingsStore.Update(s => s.QuickPanelDragResize = value);
+    }
+
+    partial void OnQuickPanelDashboardFitChanged(bool value)
+    {
+        if (_loading)
+            return;
+        _settingsStore.Update(s => s.QuickPanelDashboardFit = value);
+        _quickPanel.PreviewWidth(); // show the panel so the new scaling is visible at once
+    }
+
+    partial void OnQuickPanelShowHaHeaderChanged(bool value)
+    {
+        if (_loading)
+            return;
+        _settingsStore.Update(s => s.QuickPanelShowHaHeader = value);
+        ApplyHaChromeChange();
+    }
+
+    partial void OnQuickPanelShowHaSidebarChanged(bool value)
+    {
+        if (_loading)
+            return;
+        _settingsStore.Update(s => s.QuickPanelShowHaSidebar = value);
+        ApplyHaChromeChange();
+    }
+
+    /// <summary>
+    /// The hide-chrome script is injected once per WebView control, so showing/hiding HA's
+    /// menus needs a fresh control (same path as a URL/token change), then a short preview.
+    /// </summary>
+    private void ApplyHaChromeChange()
+    {
+        _quickPanel.ResetWebView();
+        _quickPanel.PreviewWidth();
     }
 
     partial void OnSelectedLanguageChanged(LanguageOption? value)

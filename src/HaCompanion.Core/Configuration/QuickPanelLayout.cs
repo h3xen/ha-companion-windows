@@ -129,6 +129,18 @@ public static class QuickPanelLayout
         }
     }
 
+    /// <summary>
+    /// Scale that fits a <paramref name="refWidth"/> × <paramref name="refHeight"/> reference
+    /// (the full-screen dashboard) entirely into the available area, keeping its proportions —
+    /// "contain", like a picture. 0 when either size is degenerate (nothing to fit yet).
+    /// </summary>
+    public static double FitScale(double availWidth, double availHeight, double refWidth, double refHeight)
+    {
+        if (availWidth <= 0 || availHeight <= 0 || refWidth <= 0 || refHeight <= 0)
+            return 0;
+        return Math.Min(availWidth / refWidth, availHeight / refHeight);
+    }
+
     // ----- drag grips -----
     // A dimension measured ACROSS the docked edge (width for left/right, height for top/bottom)
     // has its grip on the inner edge. A dimension measured ALONG the edge has its grip on the

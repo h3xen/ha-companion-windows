@@ -178,31 +178,21 @@
             <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnLauncherAccelerator" />
         </Grid.KeyboardAccelerators>
 
+        <!-- Padding/RowSpacing are set in code: favourites keep their inset, a dashboard view
+             fills the panel edge to edge (ApplySurfaceInset). -->
         <Grid x:Name="PanelSurface" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
               Padding="16,14,16,12" RowSpacing="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Header -->
-            <Grid Grid.Row="0" ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <Ellipse Grid.Column="0" Width="9" Height="9" VerticalAlignment="Center"
-                         Fill="{Binding Shell.IsConnected, Converter={StaticResource StateBrush}}" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
-                    <TextBlock Text="{Binding [Panel_Header], Source={StaticResource Loc}}" FontWeight="SemiBold" FontSize="15" />
-                    <TextBlock Text="{Binding Shell.StatusText}" FontSize="11" Opacity="0.6" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4"
-                            Visibility="{Binding ShowFavorites, Converter={StaticResource BoolToVisibility}}">
+            <!-- Favourites toolbar (only while the favourite tiles are shown). There is no
+                 title/connection header and no view picker: what the panel shows is chosen in
+                 Settings, and a dashboard view is the bare WebView. -->
+            <Grid Grid.Row="0"
+                  Visibility="{Binding ShowFavorites, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
                     <Button x:Name="LauncherButton" Padding="8"
                             ToolTipService.ToolTip="{Binding [Panel_SearchPh], Source={StaticResource Loc}}"
                             AutomationProperties.Name="{Binding [Panel_SearchPh], Source={StaticResource Loc}}">
@@ -274,27 +264,8 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Dashboard picker + pin-as-default -->
-            <Grid Grid.Row="1" ColumnSpacing="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <ComboBox Grid.Column="0" HorizontalAlignment="Stretch"
-                          AutomationProperties.Name="{Binding [Nav_Dashboards], Source={StaticResource Loc}}"
-                          ItemsSource="{Binding Dashboards}"
-                          DisplayMemberPath="Title"
-                          SelectedItem="{Binding SelectedDashboard, Mode=TwoWay}" />
-                <ToggleButton Grid.Column="1" Padding="8" VerticalAlignment="Stretch"
-                              IsChecked="{Binding IsDefaultView, Mode=TwoWay}"
-                              ToolTipService.ToolTip="{Binding [Tip_PinDefault], Source={StaticResource Loc}}"
-                              AutomationProperties.Name="{Binding [Tip_PinDefault], Source={StaticResource Loc}}">
-                    <FontIcon Glyph="&#xE718;" FontSize="14" />
-                </ToggleButton>
-            </Grid>
-
             <!-- Content -->
-            <Grid Grid.Row="2">
+            <Grid Grid.Row="1">
                 <!-- Favourites: manually pinned tiles only (no auto-populate) -->
                 <Grid Visibility="{Binding ShowFavorites, Converter={StaticResource BoolToVisibility}}">
                     <!-- Manual order: one free-form grid; tiles rearrange live while dragging -->

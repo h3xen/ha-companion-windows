@@ -60,6 +60,19 @@ public sealed class AppSettings
     /// </summary>
     public string QuickPanelAlign { get; set; } = QuickPanelLayout.AlignCenter;
 
+    /// <summary>
+    /// Show the panel's HA dashboard as a scaled picture of the full-screen dashboard: laid out
+    /// at the display's work-area size and scaled to fit the panel (same card layout at any
+    /// panel size). Off = the dashboard reflows to the panel at 100 %.
+    /// </summary>
+    public bool QuickPanelDashboardFit { get; set; }
+
+    /// <summary>Show the HA dashboard's own top toolbar (title, view tabs, menu) in the panel.</summary>
+    public bool QuickPanelShowHaHeader { get; set; }
+
+    /// <summary>Show HA's navigation sidebar (all panels, settings) in the quick panel.</summary>
+    public bool QuickPanelShowHaSidebar { get; set; }
+
     /// <summary>Show Home Assistant persistent notifications as native Windows toasts.</summary>
     public bool ShowHaNotifications { get; set; } = true;
 

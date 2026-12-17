@@ -149,7 +149,24 @@ public static class HaWebViewScripts
     /// permanently, because HA recreates chrome elements long after load (SPA navigation,
     /// reconnect, layout flips).
     /// </summary>
-    public const string HideChromeScript =
+    public static readonly string HideChromeScript = BuildHideChromeScript(hideHeader: true, hideSidebar: true)!;
+
+    /// <summary>
+    /// <see cref="HideChromeScript"/> with each part optional: <paramref name="hideHeader"/>
+    /// hides the dashboard's top toolbar (title, view tabs, edit/search/assist menu),
+    /// <paramref name="hideSidebar"/> hides HA's navigation sidebar/drawer. Returns null when
+    /// nothing is to be hidden — then no script needs to be injected at all.
+    /// </summary>
+    public static string? BuildHideChromeScript(bool hideHeader, bool hideSidebar)
+    {
+        if (!hideHeader && !hideSidebar)
+            return null;
+        return HideChromeTemplate
+            .Replace("__HIDE_HEADER__", hideHeader ? "true" : "false", StringComparison.Ordinal)
+            .Replace("__HIDE_SIDEBAR__", hideSidebar ? "true" : "false", StringComparison.Ordinal);
+    }
+
+    private const string HideChromeTemplate =
         """
         (function () {
           // Top frame only. Document-created scripts run in EVERY frame, including foreign
@@ -157,6 +174,8 @@ public static class HaWebViewScripts
           // called `.header` on the embedded third-party page and left a 2s interval walking
           // its DOM forever. HA's own chrome only ever exists in the top document.
           if (window.top !== window.self) return;
+          const hideHeader = __HIDE_HEADER__;
+          const hideSidebar = __HIDE_SIDEBAR__;
           const drawerCss = `
             .mdc-drawer, .mdc-drawer-scrim { display: none !important; }
             .mdc-drawer-app-content { margin-inline-start: 0 !important; }
@@ -181,14 +200,18 @@ public static class HaWebViewScripts
             try {
               const ha = document.querySelector('home-assistant');
               const main = ha && ha.shadowRoot && ha.shadowRoot.querySelector('home-assistant-main');
-              if (main && main.shadowRoot) inject(main.shadowRoot, mainCss);
-              const drawer = main && main.shadowRoot && main.shadowRoot.querySelector('ha-drawer');
-              if (drawer && drawer.shadowRoot) inject(drawer.shadowRoot, drawerCss);
-              const ppr = main && main.shadowRoot && main.shadowRoot.querySelector('partial-panel-resolver');
-              const lovelace = ppr && ppr.querySelector('ha-panel-lovelace');
-              const hui = lovelace && lovelace.shadowRoot && lovelace.shadowRoot.querySelector('hui-root');
-              if (hui && hui.shadowRoot) inject(hui.shadowRoot, chromeCss);
-              inject(document.head, chromeCss);
+              if (hideSidebar) {
+                if (main && main.shadowRoot) inject(main.shadowRoot, mainCss);
+                const drawer = main && main.shadowRoot && main.shadowRoot.querySelector('ha-drawer');
+                if (drawer && drawer.shadowRoot) inject(drawer.shadowRoot, drawerCss);
+              }
+              if (hideHeader) {
+                const ppr = main && main.shadowRoot && main.shadowRoot.querySelector('partial-panel-resolver');
+                const lovelace = ppr && ppr.querySelector('ha-panel-lovelace');
+                const hui = lovelace && lovelace.shadowRoot && lovelace.shadowRoot.querySelector('hui-root');
+                if (hui && hui.shadowRoot) inject(hui.shadowRoot, chromeCss);
+                inject(document.head, chromeCss);
+              }
             } catch (e) { }
           }
           let n = 0;
