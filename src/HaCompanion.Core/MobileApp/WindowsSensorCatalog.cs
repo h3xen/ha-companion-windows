@@ -17,7 +17,10 @@ public sealed record WindowsSensorValues(
     // The companion's own window is in front. Kept separate from ForegroundProcess so the
     // automation triggers stay silent about the app itself while the active_program sensor
     // can still say "hacompanion" instead of going blank (#10).
-    bool IsOwnAppForeground = false);
+    bool IsOwnAppForeground = false,
+    // Battery charge 0–100; null = no battery (desktop) -> both battery sensors omitted.
+    int? BatteryLevel = null,
+    bool BatteryCharging = false);
 
 /// <summary>
 /// The fixed set of PC sensors pushed to HA. unique_ids are stable English identifiers
@@ -76,6 +79,18 @@ public static class WindowsSensorCatalog
             list.Insert(9, new SensorDefinition(
                 "audio_playing", Name("audio_playing"), BinarySensor, v.AudioPlaying, Icon: "mdi:volume-high",
                 DeviceClass: "sound", Disabled: dis));
+        // Battery: only on machines that have one — a desktop must not get a dead 0 % entity.
+        // Level and charging use HA's own battery classes, so HA picks the matching icons
+        // (level-dependent, charging bolt) itself.
+        if (v.BatteryLevel is { } level)
+        {
+            list.Add(new SensorDefinition(
+                "battery_level", Name("battery_level"), Sensor, Math.Clamp(level, 0, 100),
+                DeviceClass: "battery", UnitOfMeasurement: "%", StateClass: "measurement", Disabled: dis));
+            list.Add(new SensorDefinition(
+                "battery_charging", Name("battery_charging"), BinarySensor, v.BatteryCharging,
+                DeviceClass: "battery_charging", Disabled: dis));
+        }
         return list;
     }
 

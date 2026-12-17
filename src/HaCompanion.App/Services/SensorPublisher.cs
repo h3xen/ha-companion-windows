@@ -5,6 +5,7 @@ using HaCompanion.Core.MobileApp;
 using HaCompanion.Core.Models;
 using HaCompanion.Core.Services;
 using Microsoft.Extensions.Logging;
+using Windows.System.Power;
 
 namespace HaCompanion.App.Services;
 
@@ -82,6 +83,10 @@ public sealed class SensorPublisher : ISensorPublisher, IDisposable
     {
         _monitor.TriggerFired += OnTrigger;
         _monitor.IdleMinutesChanged += (_, _) => SchedulePush();
+        // Battery: push on change instead of waiting for the 60 s heartbeat (plugging the
+        // charger in should show at once). Coalesced like every other edge.
+        PowerManager.RemainingChargePercentChanged += (_, _) => SchedulePush();
+        PowerManager.BatteryStatusChanged += (_, _) => SchedulePush();
         _connection.StatusChanged += (_, status) =>
         {
             if (status == HaConnectionStatus.Connected && _settings.Load().ReportSensors)
@@ -458,7 +463,30 @@ public sealed class SensorPublisher : ISensorPublisher, IDisposable
             IsIdle: s.IdleMinutes >= threshold, s.IdleMinutes,
             s.ForegroundProcess, s.IsFullscreen, s.MicInUse, s.CamInUse,
             s.DisplayOn, s.AudioPlaying, s.AppStartedAt,
-            IsOwnAppForeground: s.IsOwnAppForeground);
+            IsOwnAppForeground: s.IsOwnAppForeground,
+            BatteryLevel: ReadBatteryLevel(out var charging),
+            BatteryCharging: charging);
+    }
+
+    /// <summary>
+    /// The system battery's charge (0–100), or null on a machine without one. Best effort:
+    /// a failing power API must never break the other sensors.
+    /// </summary>
+    private static int? ReadBatteryLevel(out bool charging)
+    {
+        charging = false;
+        try
+        {
+            var status = PowerManager.BatteryStatus;
+            if (status == BatteryStatus.NotPresent)
+                return null;
+            charging = status == BatteryStatus.Charging;
+            return PowerManager.RemainingChargePercent;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private IReadOnlyList<SensorDefinition> BuildDefinitions(bool disabled = false)
@@ -468,7 +496,7 @@ public sealed class SensorPublisher : ISensorPublisher, IDisposable
                  {
                      "is_locked", "session_state", "is_idle", "idle_minutes", "active_program",
                      "fullscreen", "microphone_in_use", "camera_in_use", "display_on",
-                     "audio_playing", "last_start",
+                     "audio_playing", "last_start", "battery_level", "battery_charging",
                  })
             names[id] = _loc["Sensor_" + id];
         return WindowsSensorCatalog.BuildDefinitions(names, BuildValues(), disabled);

@@ -114,6 +114,43 @@ public class WindowsSensorCatalogTests
     }
 
     [Fact]
+    public void Battery_sensors_are_omitted_without_a_battery()
+    {
+        // A desktop has no battery — it must not get a dead "0 %" entity in HA.
+        var defs = WindowsSensorCatalog.BuildDefinitions(new Dictionary<string, string>(), Values());
+        Assert.DoesNotContain(defs, d => d.UniqueId.StartsWith("battery_", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Battery_level_and_charging_use_ha_battery_classes()
+    {
+        var values = Values() with { BatteryLevel = 87, BatteryCharging = true };
+        var defs = WindowsSensorCatalog.BuildDefinitions(new Dictionary<string, string>(), values);
+        Assert.Equal(13, defs.Count);
+
+        var level = defs.Single(d => d.UniqueId == "battery_level");
+        Assert.Equal("sensor", level.Type);
+        Assert.Equal("battery", level.DeviceClass);
+        Assert.Equal("%", level.UnitOfMeasurement);
+        Assert.Equal("measurement", level.StateClass);
+
+        var charging = defs.Single(d => d.UniqueId == "battery_charging");
+        Assert.Equal("binary_sensor", charging.Type);
+        Assert.Equal("battery_charging", charging.DeviceClass);
+
+        var states = WindowsSensorCatalog.BuildStates(values);
+        Assert.Equal(87, states.Single(s => s.UniqueId == "battery_level").State);
+        Assert.Equal(true, states.Single(s => s.UniqueId == "battery_charging").State);
+    }
+
+    [Fact]
+    public void Battery_level_is_clamped_to_percent()
+    {
+        var states = WindowsSensorCatalog.BuildStates(Values() with { BatteryLevel = 140 });
+        Assert.Equal(100, states.Single(s => s.UniqueId == "battery_level").State);
+    }
+
+    [Fact]
     public void Disabled_flag_is_always_explicit_on_every_definition()
     {
         // Omitting the flag would leave previously disabled entities disabled forever —
